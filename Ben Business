@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#020617">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <title>Ben - Secure Vault</title>
+    
+    <!-- Manifeste PWA pour installation mobile -->
+    <link rel="manifest" href='data:application/json,{"name":"Ben Vault","short_name":"Vault","start_url":".","display":"standalone","background_color":"#020617","theme_color":"#020617","icons":[{"src":"https://cdn-icons-png.flaticon.com/512/508/508281.png","sizes":"512x512","type":"image/png"}]}'>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono&family=Inter:wght@400;900&display=swap');
+        
+        body { 
+            font-family: 'Inter', sans-serif; 
+            background-color: #020617; 
+            color: #f1f5f9; 
+            -webkit-tap-highlight-color: transparent; 
+            overflow-x: hidden;
+            user-select: none;
+        }
+        
+        .mono { font-family: 'JetBrains Mono', monospace; }
+        
+        .glass {
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(51, 65, 85, 0.5);
+        }
+
+        .panic-flash {
+            animation: panic 0.15s ease-in-out infinite;
+        }
+
+        @keyframes panic {
+            0% { background-color: #020617; }
+            50% { background-color: #7f1d1d; }
+            100% { background-color: #020617; }
+        }
+    </style>
+</head>
+<body class="flex flex-col min-h-screen items-center justify-center p-6">
+
+    <div class="max-w-md w-full space-y-10 transition-all duration-500" id="appContainer">
+        
+        <!-- UI PUBLIQUE : Le Leurre -->
+        <div id="publicUI" class="space-y-8 text-center animate-in fade-in duration-700">
+            <div class="relative inline-block">
+                <div class="w-24 h-24 bg-slate-900 rounded-full mx-auto flex items-center justify-center border border-slate-800 shadow-2xl">
+                    <span class="text-3xl font-black text-slate-700">B</span>
+                </div>
+            </div>
+
+            <h1 class="text-4xl font-black tracking-tighter cursor-pointer" id="secretTrigger">BEN</h1>
+
+            <div class="space-y-4">
+                <a href="https://www.tiktok.com/@votre_user" class="block p-5 glass rounded-2xl text-sm font-bold hover:scale-[1.02] transition-transform">
+                    <i class="fab fa-tiktok mr-3"></i> TikTok
+                </a>
+                <a href="https://www.instagram.com/votre_user" class="block p-5 glass rounded-2xl text-sm font-bold hover:scale-[1.02] transition-transform">
+                    <i class="fab fa-instagram mr-3 text-pink-500"></i> Instagram
+                </a>
+            </div>
+        </div>
+
+        <!-- UI VAULT : Le Coffre Privé -->
+        <div id="privateUI" class="hidden space-y-4">
+            <div class="glass p-6 rounded-[2.5rem] shadow-2xl border-emerald-500/20">
+                
+                <div class="flex justify-between items-center mb-6">
+                    <button onclick="panic()" class="text-[9px] font-black text-red-500 border border-red-500/30 px-3 py-1.5 rounded-full hover:bg-red-500 hover:text-white transition">PANIC</button>
+                    <span id="timer" class="text-[9px] mono text-emerald-500 bg-emerald-500/10 px-3 py-1.5 rounded-full border border-emerald-500/20">SESSION: 30s</span>
+                </div>
+
+                <div class="space-y-4">
+                    <input type="password" id="masterKey" placeholder="CLE MAITRESSE" 
+                           class="w-full bg-black/40 p-4 rounded-2xl border border-slate-700 mono text-emerald-500 text-sm focus:border-emerald-500 outline-none text-center">
+                    
+                    <textarea id="dataArea" placeholder="Message à chiffrer..." 
+                              class="w-full h-32 bg-black/40 p-4 rounded-2xl border border-slate-700 mono text-[10px] outline-none focus:border-blue-500 resize-none"></textarea>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <button id="opEnc" class="py-4 bg-emerald-600 rounded-2xl font-black text-[10px] tracking-widest shadow-lg">CHIFFRER</button>
+                        <button id="opDec" class="py-4 bg-blue-600 rounded-2xl font-black text-[10px] tracking-widest shadow-lg">DECHIFFRER</button>
+                    </div>
+
+                    <button id="genQR" class="w-full py-4 bg-white text-black rounded-2xl font-black text-[10px] tracking-widest flex items-center justify-center gap-2">
+                        <i class="fas fa-qrcode"></i> GÉNÉRER QR CODE
+                    </button>
+                </div>
+
+                <div id="qrContainer" class="hidden mt-6 p-4 bg-white rounded-3xl text-center flex flex-col items-center animate-in zoom-in duration-300">
+                    <img id="qrImage" src="" alt="QR Code" class="w-48 h-48">
+                    <button onclick="closeQR()" class="mt-2 text-[10px] text-red-500 font-black uppercase p-2">Fermer</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // LOGIQUE DU COFFRE
+        let clicks = 0;
+        let countdown = 30;
+        let timerInterval;
+
+        const trigger = document.getElementById('secretTrigger');
+        const publicUI = document.getElementById('publicUI');
+        const privateUI = document.getElementById('privateUI');
+
+        trigger.onclick = () => {
+            clicks++;
+            if(clicks === 5) {
+                publicUI.classList.add('hidden');
+                privateUI.classList.remove('hidden');
+                startTimer();
+            }
+        };
+
+        function panic() {
+            document.body.classList.add('panic-flash');
+            setTimeout(() => { location.reload(); }, 400);
+        }
+
+        function closeVault() {
+            privateUI.classList.add('hidden');
+            publicUI.classList.remove('hidden');
+            clicks = 0;
+            clearInterval(timerInterval);
+        }
+
+        function startTimer() {
+            countdown = 30;
+            clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                countdown--;
+                document.getElementById('timer').innerText = `SESSION: ${countdown}s`;
+                if(countdown <= 0) closeVault();
+            }, 1000);
+        }
+
+        // CRYPTOGRAPHIE (Web Crypto API)
+        async function deriveKey(password) {
+            const enc = new TextEncoder();
+            const salt = enc.encode("ben_vault_salt_v4");
+            const base = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveKey"]);
+            return crypto.subtle.deriveKey(
+                { name: "PBKDF2", salt, iterations: 100000, hash: "SHA-256" },
+                base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]
+            );
+        }
+
+        document.getElementById('opEnc').onclick = async () => {
+            const pass = document.getElementById('masterKey').value;
+            const text = document.getElementById('dataArea').value;
+            if(!pass || !text) return;
+            try {
+                const key = await deriveKey(pass);
+                const iv = crypto.getRandomValues(new Uint8Array(12));
+                const ct = await crypto.subtle.encrypt({name: "AES-GCM", iv}, key, new TextEncoder().encode(text));
+                const final = new Uint8Array(iv.length + ct.byteLength);
+                final.set(iv); final.set(new Uint8Array(ct), 12);
+                document.getElementById('dataArea').value = btoa(String.fromCharCode(...final));
+            } catch(e) { alert("Erreur."); }
+        };
+
+        document.getElementById('opDec').onclick = async () => {
+            const pass = document.getElementById('masterKey').value;
+            const b64 = document.getElementById('dataArea').value;
+            try {
+                const key = await deriveKey(pass);
+                const raw = new Uint8Array(atob(b64).split("").map(c => c.charCodeAt(0)));
+                const pt = await crypto.subtle.decrypt({name: "AES-GCM", iv: raw.slice(0, 12)}, key, raw.slice(12));
+                document.getElementById('dataArea').value = new TextDecoder().decode(pt);
+            } catch(e) { alert("Clé erronée."); }
+        };
+
+        document.getElementById('genQR').onclick = () => {
+            const content = document.getElementById('dataArea').value;
+            if(!content) return;
+            document.getElementById('qrImage').src = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(content)}`;
+            document.getElementById('qrContainer').classList.remove('hidden');
+        };
+
+        function closeQR() { document.getElementById('qrContainer').classList.add('hidden'); }
+    </script>
+</body>
+</html>
+
